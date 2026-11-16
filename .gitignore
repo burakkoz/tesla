@@ -1,0 +1,24 @@
+
+# Proje Kasası: gizli/yerel dosyalar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*
+client_secrets*
+token.json
+settings.json
+api_keys.json
+accounts.json
+accounts.txt
+proxies.txt
+.private_defaults.json
+node_modules/
+.venv*/
+venv/
+__pycache__/
+*.log
+.DS_Store

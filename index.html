@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tesla Sound</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#08080e;--card:#101018;--border:#1a1a28;
+  --accent:#e31937;--accent-rgb:227,25,55;
+  --text:#f0f0f0;--text2:#888;--text3:#555;
+  --green:#00e676;--blue:#00b4ff;
+}
+html,body{height:100%;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+body{display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+
+#bgCanvas{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.4}
+.pop-flash{position:fixed;inset:0;z-index:5;pointer-events:none;background:radial-gradient(circle at 50% 80%,rgba(255,120,0,.12),transparent 60%);opacity:0;transition:opacity .05s}
+.pop-flash.on{opacity:1}
+
+/* Header */
+.header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 12px;background:rgba(16,16,24,.92);border-bottom:1px solid var(--border);
+  flex-shrink:0;z-index:10;backdrop-filter:blur(8px);
+}
+.header-left{display:flex;align-items:center;gap:8px}
+.logo{display:flex;align-items:center;gap:5px;font-weight:700;font-size:13px;letter-spacing:1px}
+.logo svg{width:18px;height:18px;fill:var(--accent)}
+.header-right{display:flex;align-items:center;gap:5px}
+.h-btn{
+  display:flex;align-items:center;gap:4px;
+  padding:4px 10px;border-radius:14px;border:1px solid var(--border);
+  background:transparent;color:var(--text2);font-size:10px;cursor:pointer;transition:.2s;
+}
+.h-btn:active{transform:scale(.92)}
+.h-btn.active{border-color:var(--green);color:var(--green);background:rgba(0,230,118,.06)}
+.h-btn svg{width:13px;height:13px;fill:currentColor}
+.gps-dot{width:6px;height:6px;border-radius:50%;background:#555;margin-right:2px;transition:.3s}
+.gps-dot.searching{background:#ff0;animation:gpsBlink 1s infinite}
+.gps-dot.connected{background:var(--green)}
+@keyframes gpsBlink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.horn-btn{
+  width:34px;height:34px;border-radius:50%;border:1px solid var(--border);
+  background:var(--card);color:var(--text3);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:.2s;flex-shrink:0;
+}
+.horn-btn:active{border-color:var(--accent);color:var(--accent);transform:scale(.9)}
+.horn-btn svg{width:16px;height:16px;fill:currentColor}
+
+.vol-wrap{display:flex;align-items:center;gap:3px}
+.vol-wrap svg{width:11px;height:11px;fill:var(--text3)}
+.vol-slider{-webkit-appearance:none;width:50px;height:3px;border-radius:2px;background:var(--border);outline:none;cursor:pointer}
+.vol-slider::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;background:var(--accent)}
+
+/* Main */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;z-index:1}
+
+/* Mode toggle */
+.mode-bar{
+  display:flex;justify-content:center;padding:6px 12px 2px;flex-shrink:0;
+}
+.mode-toggle{
+  display:flex;border-radius:20px;border:1px solid var(--border);overflow:hidden;background:var(--card);
+}
+.mode-btn{
+  padding:5px 16px;font-size:10px;font-weight:600;cursor:pointer;
+  border:none;background:transparent;color:var(--text3);transition:.2s;
+  letter-spacing:.5px;
+}
+.mode-btn.active{background:var(--accent);color:#fff}
+
+/* Speed display */
+.speed-section{
+  display:flex;flex-direction:column;align-items:center;padding:4px 0;flex-shrink:0;
+}
+.speed-big{font-size:72px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+.speed-unit{font-size:14px;color:var(--text2);font-weight:400;margin-top:-4px}
+.gps-status{font-size:9px;color:var(--text3);margin-top:2px;min-height:14px}
+.gps-status.ok{color:var(--green)}
+.gps-status.waiting{color:#ff0}
+
+/* Gauge */
+.gauge-row{
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  padding:0 12px;flex-shrink:0;
+}
+#tacho{width:220px;height:125px}
+
+.info-col{display:flex;flex-direction:column;gap:6px}
+.info-box{
+  padding:5px 10px;border-radius:8px;background:var(--card);border:1px solid var(--border);
+  min-width:65px;text-align:center;
+}
+.info-box .label{font-size:7px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px}
+.info-box .val{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.info-box .unit{font-size:8px;color:var(--text2)}
+
+/* Scenes */
+.scenes{display:flex;gap:5px;padding:6px 12px;overflow-x:auto;flex-shrink:0;scrollbar-width:none}
+.scenes::-webkit-scrollbar{display:none}
+.scene-card{
+  flex-shrink:0;width:80px;padding:7px 5px;border-radius:9px;
+  border:2px solid var(--border);background:rgba(16,16,24,.85);
+  cursor:pointer;transition:.3s;text-align:center;
+}
+.scene-card.active{border-color:var(--accent);box-shadow:0 0 10px rgba(var(--accent-rgb),.15)}
+.scene-icon{font-size:20px}
+.scene-name{font-size:9px;font-weight:600;margin-top:1px}
+
+/* Controls */
+.controls-row{display:flex;justify-content:center;align-items:center;gap:6px;padding:3px 12px;flex-shrink:0}
+.ctrl-btn{
+  display:flex;align-items:center;gap:3px;
+  padding:4px 9px;border-radius:7px;border:1px solid var(--border);
+  background:var(--card);color:var(--text3);font-size:9px;cursor:pointer;transition:.2s;
+}
+.ctrl-btn.active{border-color:var(--accent);color:var(--accent)}
+.ctrl-btn:active{transform:scale(.94)}
+.gear-box{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:18px;height:18px;border-radius:4px;background:var(--border);
+  font-weight:700;font-size:11px;color:var(--text);margin-left:2px;
+}
+
+/* Pedal (park mode) */
+.pedal-area{
+  flex:1;display:flex;gap:6px;padding:4px 12px 12px;min-height:80px;
+}
+.pedal-area.hidden{display:none}
+.brake-pedal{
+  width:55px;border-radius:12px;overflow:hidden;position:relative;
+  background:linear-gradient(180deg,#0a0a12,#111118);border:1px solid var(--border);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.brake-pedal .fill{position:absolute;bottom:0;left:0;right:0;height:0;background:linear-gradient(0deg,rgba(255,50,50,.25),transparent);transition:height .05s;pointer-events:none}
+.brake-pedal .lbl{font-size:8px;color:var(--text3);text-transform:uppercase;writing-mode:vertical-rl;pointer-events:none}
+.gas-pedal{
+  flex:1;max-width:400px;border-radius:12px;overflow:hidden;position:relative;
+  background:linear-gradient(180deg,#0a0a12,#111118);border:1px solid var(--border);cursor:pointer;
+}
+.gas-pedal .fill{position:absolute;bottom:0;left:0;right:0;height:0;background:linear-gradient(0deg,rgba(var(--accent-rgb),.3),rgba(var(--accent-rgb),.02));transition:height .05s;pointer-events:none}
+.gas-pedal .glow{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:180px;height:0;background:radial-gradient(ellipse at center bottom,rgba(var(--accent-rgb),.35),transparent 70%);transition:height .08s;pointer-events:none}
+.gas-pedal .lbl{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:2px;pointer-events:none;opacity:.3}
+.gas-pedal .pct{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:22px;font-weight:800;color:var(--accent);opacity:0;transition:.12s;pointer-events:none;text-shadow:0 0 16px rgba(var(--accent-rgb),.4)}
+.gas-pedal.active .lbl{opacity:.1}
+.gas-pedal.active .pct{opacity:1}
+
+/* Drive mode spacer */
+.drive-spacer{flex:1;display:flex;align-items:center;justify-content:center;padding:12px}
+.drive-spacer.hidden{display:none}
+.drive-info{text-align:center;color:var(--text3);font-size:11px;line-height:1.6}
+.drive-info .big{font-size:24px;display:block;margin-bottom:4px}
+
+/* Start overlay */
+.start-overlay{
+  position:fixed;inset:0;background:rgba(5,5,10,.97);z-index:100;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer;
+}
+.start-overlay h1{font-size:26px;font-weight:800;letter-spacing:3px}
+.start-overlay h1 span{color:var(--accent)}
+.start-overlay p{color:var(--text2);font-size:12px}
+.start-overlay .ring{
+  width:64px;height:64px;border-radius:50%;border:2px solid var(--accent);
+  display:flex;align-items:center;justify-content:center;animation:ringPulse 2s infinite;
+}
+.start-overlay .ring svg{width:28px;height:28px;fill:var(--accent)}
+@keyframes ringPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.08);opacity:.7}}
+.hidden{display:none!important}
+
+.fs-btn{
+  position:fixed;bottom:10px;right:10px;z-index:11;
+  width:28px;height:28px;border-radius:6px;border:1px solid var(--border);
+  background:rgba(16,16,24,.8);color:var(--text3);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+.fs-btn svg{width:12px;height:12px;fill:currentColor}
+
+@media(min-width:700px){
+  .speed-big{font-size:96px}
+  #tacho{width:280px;height:155px}
+  .info-box .val{font-size:18px}
+  .scene-card{width:100px;padding:9px}
+}
+@media(max-height:500px){
+  .speed-big{font-size:48px}
+  #tacho{width:160px;height:90px}
+  .scenes{padding:3px 12px}
+  .scene-card{width:65px;padding:4px}
+  .scene-icon{font-size:16px}
+  .scene-name{font-size:8px}
+  .mode-bar{padding:3px 12px 0}
+  .info-box{padding:3px 6px;min-width:50px}
+  .info-box .val{font-size:12px}
+}
+
+@media(orientation:landscape) and (max-height:500px){
+  .main{flex-direction:row;flex-wrap:wrap}
+  .speed-section{width:40%;padding:4px 0}
+  .speed-big{font-size:56px}
+  .gauge-row{width:60%;padding:4px}
+  .scenes{width:100%;order:3}
+  .controls-row{width:100%;order:4}
+  .pedal-area,.drive-spacer{width:100%;order:5}
+}
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+<div class="pop-flash" id="popFlash"></div>
+
+<div class="start-overlay" id="startOverlay">
+  <h1>TESLA <span>SOUND</span></h1>
+  <p>Gercek hiz ile motor ses simulatoru</p>
+  <div class="ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+  <p style="font-size:10px;color:var(--text3)">GPS hizinizi okuyarak ses uretir</p>
+  <p style="font-size:10px;color:var(--text3)">Baslatmak icin dokun</p>
+</div>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo">
+      <svg viewBox="0 0 342 35"><path d="M0 .1a9.7 9.7 0 007 7h11l.5.1v27.6h6.8V7.3L26 7h11a9.8 9.8 0 007-7zm33.6.1v3.8h18.4v3.5H33.6v3.5h24.1a3.5 3.5 0 003.5-3.5V3.6a3.5 3.5 0 00-3.5-3.5zm61.2 0a3.5 3.5 0 00-3.5 3.5v7.3a3.5 3.5 0 003.5 3.5h18.4a3.5 3.5 0 003.5-3.5V3.6a3.5 3.5 0 00-3.5-3.5zm0 3.8h18.4v7h-18.4zm36.8-3.8v14.3h6.8V3.8h18.4V.1zm24.9 0v3.8h18.4v3.5h-18.4v3.5h18.4v3.5h-18.4V.1h-6.8v10.8a3.5 3.5 0 003.5 3.5h24.1V.1z" transform="scale(2)"/></svg>
+      <span>SOUND</span>
+    </div>
+    <button class="horn-btn" id="hornBtn">
+      <svg viewBox="0 0 24 24"><path d="M3.63 3.63a.996.996 0 000 1.41L7.29 8.7 7 9H4c-.55 0-1 .45-1 1v4c0 .55.45 1 1 1h3l3.29 3.29c.63.63 1.71.18 1.71-.71V6.41c0-.89-1.08-1.34-1.71-.71L7.29 8.7l-2.25-2.25zM16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+    </button>
+  </div>
+  <div class="header-right">
+    <div class="vol-wrap">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z"/></svg>
+      <input type="range" class="vol-slider" id="volSlider" min="0" max="100" value="70">
+    </div>
+    <button class="h-btn" id="extBtn" onclick="toggleExt()">
+      <svg viewBox="0 0 24 24"><path d="M18 18.5v-1A5.5 5.5 0 0012.5 12H11v2h1.5a3.5 3.5 0 013.5 3.5v1h2zm-7-1a1 1 0 11-2 0 1 1 0 012 0zm8 0v-1c0-4.07-3.06-7.44-7-7.93V6.5a9.5 9.5 0 019 9.5v1h-2z"/></svg>
+      <span>Dis Hoparlor</span>
+      <div class="ext-pulse" style="display:none;width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite"></div>
+    </button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="mode-bar">
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="modeDrive" onclick="setMode('drive')">SURUS</button>
+      <button class="mode-btn" id="modePark" onclick="setMode('park')">PARK</button>
+    </div>
+  </div>
+
+  <div class="speed-section">
+    <div class="speed-big" id="speedBig">0</div>
+    <div class="speed-unit">km/h</div>
+    <div class="gps-status waiting" id="gpsStatus">
+      <span class="gps-dot searching"></span> GPS bekleniyor...
+    </div>
+  </div>
+
+  <div class="gauge-row">
+    <div class="info-col">
+      <div class="info-box"><div class="label">Yuk</div><div class="val" id="loadVal">0<span class="unit">%</span></div></div>
+      <div class="info-box"><div class="label">Ivme</div><div class="val" id="accelVal">0.0<span class="unit">g</span></div></div>
+    </div>
+    <canvas id="tacho"></canvas>
+    <div class="info-col">
+      <div class="info-box"><div class="label">Vites</div><div class="val" id="gearVal">N</div></div>
+      <div class="info-box"><div class="label">Devir</div><div class="val" id="rpmVal">0<span class="unit">rpm</span></div></div>
+    </div>
+  </div>
+
+  <div class="scenes" id="scenes"></div>
+
+  <div class="controls-row">
+    <button class="ctrl-btn active" id="popsBtn" onclick="togglePops()">Patlama</button>
+    <button class="ctrl-btn" id="launchBtn" onclick="toggleLaunch()">Launch</button>
+    <button class="ctrl-btn" id="unitBtn" onclick="toggleUnit()">km/h</button>
+  </div>
+
+  <!-- Drive mode: bilgi -->
+  <div class="drive-spacer" id="driveSpace">
+    <div class="drive-info">
+      <span class="big">🚗</span>
+      Surun - GPS hiziniza gore ses degisir<br>
+      Hizlaninca motor gurulder, yavaslaninca patlama yapar
+    </div>
+  </div>
+
+  <!-- Park mode: pedallar -->
+  <div class="pedal-area hidden" id="pedalArea">
+    <div class="brake-pedal" id="brake">
+      <div class="fill" id="brakeFill"></div>
+      <div class="lbl">FREN</div>
+    </div>
+    <div class="gas-pedal" id="pedal">
+      <div class="fill" id="pedalFill"></div>
+      <div class="glow" id="pedalGlow"></div>
+      <div class="lbl">GAZ</div>
+      <div class="pct" id="pedalPct">0%</div>
+    </div>
+  </div>
+</div>
+
+<button class="fs-btn" onclick="toggleFS()">
+  <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+</button>
+
+<script>
+// ═══ Config ═══
+const SCENES = [
+  { id:'v8', name:'V8 Motor', icon:'🏎️', color:'#e31937', rgb:'227,25,55',
+    cyl:8, idle:750, max:6500, harmonics:[1,.7,.5,.35,.2,.12,.08], noise:.35, fBase:250, fRange:2500, dist:.5, sub:.6, bgHue:0 },
+  { id:'supercar', name:'Supercar', icon:'🏁', color:'#ff9100', rgb:'255,145,0',
+    cyl:8, idle:900, max:8500, harmonics:[1,.5,.7,.45,.55,.3,.2,.15], noise:.2, fBase:400, fRange:4000, dist:.35, sub:.3, bgHue:30 },
+  { id:'electric', name:'Elektrik', icon:'⚡', color:'#00b4ff', rgb:'0,180,255',
+    cyl:0, idle:0, max:15000, harmonics:[1,.3,.15,.08], noise:.03, fBase:800, fRange:6000, dist:.05, sub:.1, bgHue:200 },
+  { id:'turbo', name:'Turbo', icon:'💨', color:'#00e676', rgb:'0,230,118',
+    cyl:4, idle:800, max:7500, harmonics:[1,.6,.4,.3,.15], noise:.3, fBase:350, fRange:3000, dist:.4, sub:.4, turbo:true, bgHue:140 },
+  { id:'space', name:'Uzay', icon:'🚀', color:'#b388ff', rgb:'179,136,255',
+    cyl:0, idle:200, max:12000, harmonics:[1,.4,.2,.6,.1,.3], noise:.08, fBase:600, fRange:5000, dist:.15, sub:.2, space:true, bgHue:260 },
+  { id:'gtr', name:'GTR', icon:'🔥', color:'#ff4081', rgb:'255,64,129',
+    cyl:6, idle:850, max:8000, harmonics:[1,.55,.65,.4,.3,.25,.15], noise:.25, fBase:380, fRange:3500, dist:.4, sub:.35, bgHue:330 }
+];
+
+const SHIFT_SPEEDS = [0, 25, 50, 80, 115, 155]; // km/h gear thresholds
+
+// ═══ State ═══
+let audioCtx, masterGain, engineNodes={};
+let scene=SCENES[0], throttle=0, prevThrottle=0, rpm=0, speed=0, gear=0, brakeAmt=0;
+let engineOn=true, popsEnabled=true, launchMode=false, useKmh=true;
+let mode='drive'; // 'drive' or 'park'
+let gpsSpeed=0, gpsAccel=0, gpsOk=false, gpsWatchId=null;
+let prevGpsSpeed=0, prevGpsTime=0, speedHistory=[];
+let volume=.7, lastTime=0, pedalActive=false, brakeActive=false, hornActive=false, hornOscs=[];
+let started=false, particles=[];
+const $=id=>document.getElementById(id);
+
+// ═══ GPS ═══
+function startGPS() {
+  if (!navigator.geolocation) {
+    $('gpsStatus').innerHTML = '&#x26A0; GPS desteklenmiyor - Park modunu kullanin';
+    $('gpsStatus').className = 'gps-status';
+    return;
+  }
+
+  gpsWatchId = navigator.geolocation.watchPosition(
+    pos => {
+      const now = performance.now();
+      const rawSpeed = pos.coords.speed; // m/s, can be null
+
+      if (rawSpeed !== null && rawSpeed >= 0) {
+        gpsSpeed = rawSpeed * 3.6; // m/s → km/h
+        gpsOk = true;
+
+        // Calculate acceleration from speed history
+        speedHistory.push({ speed: gpsSpeed, time: now });
+        if (speedHistory.length > 5) speedHistory.shift();
+
+        if (speedHistory.length >= 2) {
+          const first = speedHistory[0], last = speedHistory[speedHistory.length - 1];
+          const dt = (last.time - first.time) / 1000;
+          if (dt > 0) {
+            const dv = (last.speed - first.speed) / 3.6; // km/h → m/s
+            gpsAccel = dv / dt / 9.81; // m/s² → g
+          }
+        }
+
+        updateGPSStatus(true, pos.coords.accuracy);
+      } else {
+        gpsSpeed = 0;
+        updateGPSStatus(false);
+      }
+    },
+    err => {
+      gpsOk = false;
+      if (err.code === 1) {
+        $('gpsStatus').innerHTML = '&#x26A0; GPS izni verilmedi - Park modunu kullanin';
+      } else {
+        $('gpsStatus').innerHTML = '&#x26A0; GPS alinamiyor - Park modunu kullanin';
+      }
+      $('gpsStatus').className = 'gps-status';
+      $('gpsStatus').querySelector('.gps-dot') && ($('gpsStatus').querySelector('.gps-dot').className = 'gps-dot');
+    },
+    { enableHighAccuracy: true, maximumAge: 500, timeout: 5000 }
+  );
+}
+
+function updateGPSStatus(ok, accuracy) {
+  const el = $('gpsStatus');
+  if (ok) {
+    const acc = accuracy ? Math.round(accuracy) : '?';
+    el.innerHTML = `<span class="gps-dot connected"></span> GPS bagli (±${acc}m)`;
+    el.className = 'gps-status ok';
+  } else {
+    el.innerHTML = '<span class="gps-dot searching"></span> GPS bekleniyor...';
+    el.className = 'gps-status waiting';
+  }
+}
+
+// Speed → RPM mapping
+function speedToRPM(spd) {
+  const s = scene;
+  if (s.cyl === 0 && !s.space) {
+    // Electric: linear RPM from speed
+    return Math.min(s.max, spd / 250 * s.max);
+  }
+
+  // Select gear from speed
+  let g = 0;
+  for (let i = SHIFT_SPEEDS.length - 1; i >= 0; i--) {
+    if (spd >= SHIFT_SPEEDS[i]) { g = i; break; }
+  }
+  gear = Math.min(g, 5);
+
+  // Map speed within gear range to RPM
+  const lo = SHIFT_SPEEDS[gear];
+  const hi = gear < 5 ? SHIFT_SPEEDS[gear + 1] : 300;
+  const pct = Math.max(0, Math.min(1, (spd - lo) / (hi - lo)));
+  return s.idle + pct * (s.max * .85 - s.idle);
+}
+
+// Acceleration → effective throttle
+function accelToThrottle(accelG) {
+  if (accelG > 0.02) {
+    return Math.min(1, 0.2 + accelG * 3);
+  } else if (accelG < -0.02) {
+    return Math.max(0, 0.1 + accelG * 1.5);
+  }
+  // Cruising: some base throttle proportional to speed
+  return Math.min(0.4, 0.05 + speed / 500);
+}
+
+// ═══ Audio ═══
+function initAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = volume;
+  masterGain.connect(audioCtx.destination);
+  rebuildAudio();
+}
+
+function createNoise() {
+  const n = audioCtx.sampleRate * 2, buf = audioCtx.createBuffer(1, n, audioCtx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return buf;
+}
+
+function makeDistCurve(a) {
+  const n = 256, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; c[i] = ((3 + a * 10) * x * 20 * (Math.PI / 180)) / (Math.PI + a * 10 * Math.abs(x)); } return c;
+}
+
+function rebuildAudio() {
+  Object.values(engineNodes).forEach(n => { try { n.disconnect(); if (n.stop) n.stop(); } catch (e) {} });
+  engineNodes = {};
+  const s = scene;
+  const merger = audioCtx.createGain(); merger.gain.value = 1; engineNodes.merger = merger;
+  const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = s.fBase; filter.Q.value = 1.5; engineNodes.filter = filter;
+  const shaper = audioCtx.createWaveShaper(); shaper.curve = makeDistCurve(s.dist); shaper.oversample = '2x'; engineNodes.shaper = shaper;
+
+  if (s.cyl > 0) {
+    const ff = s.idle * s.cyl / 120;
+    const real = new Float32Array(s.harmonics.length + 1), imag = new Float32Array(s.harmonics.length + 1);
+    real[0] = 0; imag[0] = 0; s.harmonics.forEach((h, i) => { real[i + 1] = h; imag[i + 1] = 0; });
+    const osc = audioCtx.createOscillator(); osc.setPeriodicWave(audioCtx.createPeriodicWave(real, imag)); osc.frequency.value = ff; engineNodes.mainOsc = osc;
+    const og = audioCtx.createGain(); og.gain.value = .5; engineNodes.oscGain = og; osc.connect(og); og.connect(merger); osc.start();
+    const sub = audioCtx.createOscillator(); sub.type = 'sine'; sub.frequency.value = ff / 2; engineNodes.sub = sub;
+    const sg = audioCtx.createGain(); sg.gain.value = s.sub * .3; engineNodes.subGain = sg; sub.connect(sg); sg.connect(merger); sub.start();
+    const noise = audioCtx.createBufferSource(); noise.buffer = createNoise(); noise.loop = true; engineNodes.noise = noise;
+    const nb = audioCtx.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = ff * 2; nb.Q.value = 2; engineNodes.noiseBand = nb;
+    const ng = audioCtx.createGain(); ng.gain.value = s.noise * .15; engineNodes.noiseGain = ng;
+    noise.connect(nb); nb.connect(ng); ng.connect(merger); noise.start();
+    if (s.turbo) {
+      const tn = audioCtx.createBufferSource(); tn.buffer = createNoise(); tn.loop = true; engineNodes.turboNoise = tn;
+      const tb = audioCtx.createBiquadFilter(); tb.type = 'bandpass'; tb.frequency.value = 2000; tb.Q.value = 8; engineNodes.turboBand = tb;
+      const tg = audioCtx.createGain(); tg.gain.value = 0; engineNodes.turboGain = tg;
+      tn.connect(tb); tb.connect(tg); tg.connect(merger); tn.start();
+    }
+  } else if (s.space) {
+    ['sine', 'sine', 'sawtooth'].forEach((type, i) => {
+      const o = audioCtx.createOscillator(); o.type = type; o.frequency.value = [120, 180, 60][i];
+      const g = audioCtx.createGain(); g.gain.value = [.25, .2, .08][i];
+      engineNodes['osc' + (i + 1)] = o; engineNodes['g' + (i + 1)] = g;
+      o.connect(g); g.connect(merger); o.start();
+    });
+    const n = audioCtx.createBufferSource(); n.buffer = createNoise(); n.loop = true;
+    const ng = audioCtx.createGain(); ng.gain.value = .02; engineNodes.noise = n; engineNodes.noiseGain = ng;
+    n.connect(ng); ng.connect(merger); n.start();
+  } else {
+    [100, 200, 300].forEach((f, i) => {
+      const o = audioCtx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = audioCtx.createGain(); g.gain.value = [.3, .15, .08][i];
+      engineNodes['osc' + (i + 1)] = o; engineNodes['g' + (i + 1)] = g;
+      o.connect(g); g.connect(merger); o.start();
+    });
+  }
+  merger.connect(filter); filter.connect(shaper); shaper.connect(masterGain);
+}
+
+// Exhaust pops
+let lastPopTime = 0;
+function triggerPop(intensity) {
+  if (!audioCtx || !popsEnabled) return;
+  const now = audioCtx.currentTime;
+  if (now - lastPopTime < .08) return; lastPopTime = now;
+  const dur = .03 + Math.random() * .06;
+  const n = audioCtx.createBufferSource(); n.buffer = createNoise();
+  const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 800 + Math.random() * 1200; bp.Q.value = 3 + Math.random() * 5;
+  const g = audioCtx.createGain(); g.gain.setValueAtTime(intensity * .25, now); g.gain.exponentialRampToValueAtTime(.001, now + dur);
+  const d = audioCtx.createWaveShaper(); d.curve = makeDistCurve(.8);
+  n.connect(bp); bp.connect(d); d.connect(g); g.connect(masterGain); n.start(now); n.stop(now + dur + .01);
+  $('popFlash').classList.add('on'); setTimeout(() => $('popFlash').classList.remove('on'), 60);
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+
+function triggerBlowOff() {
+  if (!audioCtx || !scene.turbo) return;
+  const now = audioCtx.currentTime;
+  const n = audioCtx.createBufferSource(); n.buffer = createNoise();
+  const hp = audioCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2000;
+  const g = audioCtx.createGain(); g.gain.setValueAtTime(.15, now); g.gain.exponentialRampToValueAtTime(.001, now + .3);
+  n.connect(hp); hp.connect(g); g.connect(masterGain); n.start(now); n.stop(now + .35);
+}
+
+function updateAudio(dt) {
+  if (!audioCtx || !engineOn) return;
+  const s = scene;
+
+  // In drive mode, RPM comes from GPS speed
+  if (mode === 'drive') {
+    speed = gpsSpeed;
+    rpm = speedToRPM(speed);
+    throttle = accelToThrottle(gpsAccel);
+  } else {
+    // Park mode: manual pedal
+    const targetRPM = s.idle + throttle * (s.max - s.idle);
+    if (brakeAmt > 0) { rpm = Math.max(s.idle, rpm - brakeAmt * dt * 3000); speed = Math.max(0, speed - brakeAmt * dt * 80); }
+    const rpmSpd = throttle > rpm / s.max ? 4500 : 2800;
+    rpm += (targetRPM - rpm) * Math.min(1, dt * rpmSpd / s.max);
+    rpm = Math.max(s.idle, Math.min(s.max, rpm));
+    if (rpm >= s.max * .98) rpm = s.max * (.96 + Math.random() * .04);
+    // Auto gear in park mode
+    if (s.cyl > 0) {
+      const p = (rpm - s.idle) / (s.max - s.idle);
+      if (p > .85 && gear < 5) { gear++; rpm *= .65; }
+      else if (p < .2 && gear > 0) { gear--; rpm *= 1.3; rpm = Math.min(rpm, s.max); }
+    }
+    speed = rpm * [.008, .014, .022, .032, .045, .062][gear];
+    speed = Math.max(0, Math.min(speed, 350));
+  }
+
+  // Pop detection
+  const throttleDelta = throttle - prevThrottle;
+  if (throttleDelta < -.12 && rpm > (s.idle || 500) * 1.5 && s.cyl > 0) {
+    triggerPop(.5 + Math.abs(throttleDelta));
+    if (scene.turbo && prevThrottle > .5) triggerBlowOff();
+  }
+  if (rpm >= (s.max || 6000) * .95 && s.cyl > 0 && Math.random() < .3) triggerPop(.3);
+
+  // GPS deceleration pops
+  if (mode === 'drive' && gpsAccel < -0.15 && speed > 20 && s.cyl > 0 && Math.random() < .4) {
+    triggerPop(.4 + Math.abs(gpsAccel));
+  }
+
+  prevThrottle = throttle;
+
+  // Update oscillators
+  const t = audioCtx.currentTime;
+  if (s.cyl > 0) {
+    const ff = Math.max(10, rpm * s.cyl / 120);
+    if (engineNodes.mainOsc) engineNodes.mainOsc.frequency.setTargetAtTime(ff, t, .012);
+    if (engineNodes.sub) engineNodes.sub.frequency.setTargetAtTime(ff / 2, t, .012);
+    if (engineNodes.noiseBand) engineNodes.noiseBand.frequency.setTargetAtTime(ff * 2, t, .02);
+    const vol = .12 + throttle * .68;
+    if (engineNodes.oscGain) engineNodes.oscGain.gain.setTargetAtTime(vol, t, .02);
+    if (engineNodes.subGain) engineNodes.subGain.gain.setTargetAtTime(s.sub * .3 * (.35 + throttle * .65), t, .02);
+    if (engineNodes.noiseGain) engineNodes.noiseGain.gain.setTargetAtTime(s.noise * (.03 + throttle * .24), t, .02);
+    if (s.turbo && engineNodes.turboGain) {
+      const ta = Math.max(0, throttle - .3) / .7;
+      engineNodes.turboGain.gain.setTargetAtTime(ta * .1, t, .04);
+      if (engineNodes.turboBand) engineNodes.turboBand.frequency.setTargetAtTime(1500 + ta * 3500, t, .03);
+    }
+  } else if (s.space) {
+    const p = Math.min(1, rpm / s.max);
+    if (engineNodes.osc1) engineNodes.osc1.frequency.setTargetAtTime(80 + p * 400, t, .04);
+    if (engineNodes.osc2) engineNodes.osc2.frequency.setTargetAtTime(120 + p * 600 + Math.sin(t * 2) * 25, t, .04);
+    if (engineNodes.osc3) engineNodes.osc3.frequency.setTargetAtTime(40 + p * 200, t, .04);
+    if (engineNodes.g1) engineNodes.g1.gain.setTargetAtTime(.06 + throttle * .3, t, .03);
+    if (engineNodes.g2) engineNodes.g2.gain.setTargetAtTime(.04 + throttle * .24, t, .03);
+    if (engineNodes.noiseGain) engineNodes.noiseGain.gain.setTargetAtTime(.008 + throttle * .05, t, .03);
+  } else {
+    const p = Math.min(1, rpm / s.max);
+    if (engineNodes.osc1) engineNodes.osc1.frequency.setTargetAtTime(80 + p * 1200, t, .012);
+    if (engineNodes.osc2) engineNodes.osc2.frequency.setTargetAtTime(160 + p * 2400, t, .012);
+    if (engineNodes.osc3) engineNodes.osc3.frequency.setTargetAtTime(240 + p * 3600, t, .012);
+    if (engineNodes.g1) engineNodes.g1.gain.setTargetAtTime(.06 + throttle * .4, t, .02);
+    if (engineNodes.g2) engineNodes.g2.gain.setTargetAtTime(.03 + throttle * .24, t, .02);
+    if (engineNodes.g3) engineNodes.g3.gain.setTargetAtTime(.015 + throttle * .12, t, .02);
+  }
+  if (engineNodes.filter) engineNodes.filter.frequency.setTargetAtTime(s.fBase + throttle * s.fRange, t, .012);
+}
+
+// ═══ Gauge ═══
+function drawTacho() {
+  const canvas = $('tacho'), dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const cx = W / 2, cy = H - 6, r = Math.min(W / 2 - 6, H - 14);
+  const startA = Math.PI, endA = 0, s = scene;
+  const maxRPM = Math.ceil((s.max || 7000) / 1000) * 1000, redStart = (s.max || 7000) * .82;
+
+  for (let i = 0; i <= maxRPM / 1000; i++) {
+    const rv = i * 1000, a = startA + (rv / maxRPM) * (endA - startA), inR = rv >= redStart;
+    c.strokeStyle = inR ? '#e31937' : '#444'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14)); c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); c.stroke();
+    c.fillStyle = inR ? '#e31937' : '#666'; c.font = `bold ${r > 100 ? 10 : 8}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(i.toString(), cx + Math.cos(a) * (r - 22), cy + Math.sin(a) * (r - 22));
+  }
+
+  const arcR = r + 3;
+  const grad = c.createLinearGradient(cx - arcR, cy, cx + arcR, cy);
+  grad.addColorStop(0, '#222'); grad.addColorStop(Math.min(redStart / maxRPM, .99), '#222');
+  grad.addColorStop(Math.min(redStart / maxRPM + .01, 1), '#e31937'); grad.addColorStop(1, '#e31937');
+  c.strokeStyle = grad; c.lineWidth = 2.5; c.beginPath(); c.arc(cx, cy, arcR, startA, endA); c.stroke();
+
+  const clampedRPM = Math.min(rpm || 0, maxRPM);
+  const glowA = startA + (clampedRPM / maxRPM) * (endA - startA);
+  c.strokeStyle = s.color; c.lineWidth = 3.5; c.shadowColor = s.color; c.shadowBlur = 12;
+  c.beginPath(); c.arc(cx, cy, arcR, startA, glowA); c.stroke(); c.shadowBlur = 0;
+
+  const needleA = startA + (clampedRPM / maxRPM) * (endA - startA);
+  c.save(); c.translate(cx, cy); c.rotate(needleA);
+  c.beginPath(); c.moveTo(0, -2); c.lineTo(r - 28, -1); c.lineTo(r - 25, 0); c.lineTo(r - 28, 1); c.lineTo(0, 2); c.closePath();
+  c.fillStyle = s.color; c.shadowColor = s.color; c.shadowBlur = 8; c.fill(); c.shadowBlur = 0; c.restore();
+
+  c.beginPath(); c.arc(cx, cy, 4, 0, Math.PI * 2); c.fillStyle = '#1a1a1a'; c.fill();
+
+  c.fillStyle = '#fff'; c.font = `bold ${r > 100 ? 17 : 13}px system-ui`; c.textAlign = 'center';
+  c.fillText(Math.round(rpm || 0).toLocaleString(), cx, cy - (r > 100 ? 32 : 24));
+  c.font = `${r > 100 ? 7 : 6}px system-ui`; c.fillStyle = '#555';
+  c.fillText('RPM', cx, cy - (r > 100 ? 20 : 16));
+}
+
+function updateInfo() {
+  const displaySpeed = useKmh ? speed : speed * 0.621371;
+  $('speedBig').textContent = Math.round(displaySpeed);
+  $('loadVal').innerHTML = Math.round(throttle * 100) + '<span class="unit">%</span>';
+  const ag = mode === 'drive' ? gpsAccel : (throttle * 1.2 - brakeAmt * .8 - .3);
+  $('accelVal').innerHTML = (ag > 0 ? '+' : '') + ag.toFixed(2) + '<span class="unit">g</span>';
+  $('gearVal').textContent = engineOn ? (gear + 1).toString() : 'N';
+  $('rpmVal').innerHTML = Math.round(rpm || 0).toLocaleString() + '<span class="unit"></span>';
+}
+
+// ═══ Background particles ═══
+const bgCanvas = $('bgCanvas'), bgCtx = bgCanvas.getContext('2d');
+function resizeBg() { bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeBg); resizeBg();
+
+function tickParticles() {
+  const W = bgCanvas.width, H = bgCanvas.height;
+  if (particles.length < 60 && speed > 2) {
+    for (let i = 0; i < Math.min(3, speed / 30); i++) {
+      particles.push({ x: W + 5, vx: -(3 + speed * .08), y: Math.random() * H, r: Math.random() * 1.2 + .3, life: 1, ml: 2 + Math.random() * 2, hue: scene.bgHue });
+    }
+  }
+  bgCtx.clearRect(0, 0, W, H);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.x += p.vx; p.life -= 1 / 60 / p.ml;
+    if (p.life <= 0 || p.x < -30) { particles.splice(i, 1); continue; }
+    bgCtx.globalAlpha = p.life * .5;
+    bgCtx.strokeStyle = `hsl(${p.hue},70%,55%)`; bgCtx.lineWidth = p.r;
+    bgCtx.beginPath(); bgCtx.moveTo(p.x, p.y); bgCtx.lineTo(p.x + 15 + speed * .2, p.y); bgCtx.stroke();
+  }
+  bgCtx.globalAlpha = 1;
+}
+
+// ═══ Scenes ═══
+function buildScenes() {
+  const c = $('scenes');
+  SCENES.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.className = 'scene-card' + (i === 0 ? ' active' : '');
+    d.innerHTML = `<div class="scene-icon">${s.icon}</div><div class="scene-name">${s.name}</div>`;
+    d.onclick = () => selectScene(i);
+    c.appendChild(d);
+  });
+}
+function selectScene(i) {
+  scene = SCENES[i];
+  document.querySelectorAll('.scene-card').forEach((c, j) => c.classList.toggle('active', j === i));
+  document.documentElement.style.setProperty('--accent', scene.color);
+  document.body.style.setProperty('--accent-rgb', scene.rgb);
+  particles = [];
+  if (audioCtx) rebuildAudio();
+}
+
+// ═══ Mode ═══
+function setMode(m) {
+  mode = m;
+  $('modeDrive').classList.toggle('active', m === 'drive');
+  $('modePark').classList.toggle('active', m === 'park');
+  $('driveSpace').classList.toggle('hidden', m !== 'drive');
+  $('pedalArea').classList.toggle('hidden', m !== 'park');
+  if (m === 'park') { throttle = 0; brakeAmt = 0; }
+}
+
+// ═══ Pedals (park mode) ═══
+function setupPedals() {
+  const pedal = $('pedal'), brake = $('brake');
+  function gStart(e) { e.preventDefault(); pedalActive = true; pedal.classList.add('active'); const t = e.touches ? e.touches[0] : e; setGas(t.clientY, pedal.getBoundingClientRect()); }
+  function gMove(e) { if (!pedalActive) return; e.preventDefault(); const t = e.touches ? e.touches[0] : e; setGas(t.clientY, pedal.getBoundingClientRect()); }
+  function gEnd() { pedalActive = false; pedal.classList.remove('active'); throttle = 0; $('pedalFill').style.height = '0%'; $('pedalGlow').style.height = '0'; $('pedalPct').textContent = '0%'; }
+  function setGas(cY, r) { const p = 1 - Math.max(0, Math.min(1, (cY - r.top) / r.height)); throttle = p; $('pedalFill').style.height = (p * 100) + '%'; $('pedalGlow').style.height = (p * 130) + 'px'; $('pedalPct').textContent = Math.round(p * 100) + '%'; }
+
+  pedal.addEventListener('touchstart', gStart, { passive: false }); pedal.addEventListener('touchmove', gMove, { passive: false });
+  pedal.addEventListener('touchend', gEnd); pedal.addEventListener('touchcancel', gEnd); pedal.addEventListener('mousedown', gStart);
+  window.addEventListener('mousemove', e => { if (pedalActive) gMove(e); if (brakeActive) bMove(e); });
+  window.addEventListener('mouseup', () => { gEnd(); bEnd(); });
+
+  function bStart(e) { e.preventDefault(); brakeActive = true; const t = e.touches ? e.touches[0] : e; setBrk(t.clientY, brake.getBoundingClientRect()); }
+  function bMove(e) { if (!brakeActive) return; e.preventDefault(); const t = e.touches ? e.touches[0] : e; setBrk(t.clientY, brake.getBoundingClientRect()); }
+  function bEnd() { brakeActive = false; brakeAmt = 0; $('brakeFill').style.height = '0%'; }
+  function setBrk(cY, r) { brakeAmt = 1 - Math.max(0, Math.min(1, (cY - r.top) / r.height)); $('brakeFill').style.height = (brakeAmt * 100) + '%'; }
+
+  brake.addEventListener('touchstart', bStart, { passive: false }); brake.addEventListener('touchmove', bMove, { passive: false });
+  brake.addEventListener('touchend', bEnd); brake.addEventListener('touchcancel', bEnd); brake.addEventListener('mousedown', bStart);
+
+  document.addEventListener('keydown', e => {
+    if (!started) return;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === 'w') { e.preventDefault(); if (mode === 'park') { pedalActive = true; pedal.classList.add('active'); throttle = Math.min(1, throttle + .04); $('pedalFill').style.height = (throttle * 100) + '%'; $('pedalPct').textContent = Math.round(throttle * 100) + '%'; } }
+    if (e.code === 'ArrowDown' || e.key === 's') { e.preventDefault(); if (mode === 'park') { brakeAmt = Math.min(1, brakeAmt + .05); $('brakeFill').style.height = (brakeAmt * 100) + '%'; } }
+    if (e.key === 'h' || e.key === 'H') { if (!hornActive) startHorn(); }
+  });
+  document.addEventListener('keyup', e => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === 'w') { if (mode === 'park') { throttle = 0; pedalActive = false; pedal.classList.remove('active'); $('pedalFill').style.height = '0%'; $('pedalPct').textContent = '0%'; } }
+    if (e.code === 'ArrowDown' || e.key === 's') { brakeAmt = 0; $('brakeFill').style.height = '0%'; }
+    if (e.key === 'h' || e.key === 'H') stopHorn();
+  });
+}
+
+// ═══ Horn ═══
+$('hornBtn').addEventListener('mousedown', e => { e.preventDefault(); startHorn(); });
+$('hornBtn').addEventListener('touchstart', e => { e.preventDefault(); startHorn(); });
+$('hornBtn').addEventListener('mouseup', stopHorn);
+$('hornBtn').addEventListener('mouseleave', stopHorn);
+$('hornBtn').addEventListener('touchend', stopHorn);
+$('hornBtn').addEventListener('touchcancel', stopHorn);
+
+function startHorn() {
+  if (!audioCtx || hornActive) return; hornActive = true;
+  hornOscs = [420, 520].map(f => {
+    const o = audioCtx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+    const g = audioCtx.createGain(); g.gain.value = .12;
+    const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200;
+    o.connect(lp); lp.connect(g); g.connect(masterGain); o.start();
+    return { osc: o, gain: g };
+  });
+}
+function stopHorn() {
+  if (!hornActive) return; hornActive = false;
+  const t = audioCtx.currentTime;
+  hornOscs.forEach(h => { h.gain.gain.setTargetAtTime(0, t, .03); setTimeout(() => { try { h.osc.stop(); } catch (e) {} }, 100); });
+  hornOscs = [];
+}
+
+// ═══ Controls ═══
+function togglePops() { popsEnabled = !popsEnabled; $('popsBtn').classList.toggle('active', popsEnabled); }
+function toggleLaunch() { launchMode = !launchMode; $('launchBtn').classList.toggle('active', launchMode); }
+function toggleUnit() { useKmh = !useKmh; $('unitBtn').textContent = useKmh ? 'km/h' : 'mph'; document.querySelector('.speed-unit').textContent = useKmh ? 'km/h' : 'mph'; }
+function toggleExt() { const btn = $('extBtn'); btn.classList.toggle('active'); btn.querySelector('.ext-pulse').style.display = btn.classList.contains('active') ? 'block' : 'none'; }
+function toggleFS() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); }
+
+$('volSlider').addEventListener('input', e => {
+  volume = e.target.value / 100;
+  if (masterGain && engineOn) masterGain.gain.setTargetAtTime(volume, audioCtx.currentTime, .02);
+});
+
+// ═══ Loop ═══
+function gameLoop(ts) {
+  const dt = Math.min((ts - lastTime) / 1000, .05); lastTime = ts;
+  if (engineOn) updateAudio(dt);
+  drawTacho(); updateInfo(); tickParticles();
+  requestAnimationFrame(gameLoop);
+}
+
+function start() {
+  $('startOverlay').classList.add('hidden'); started = true;
+  initAudio(); rpm = scene.idle || 0; lastTime = performance.now();
+  document.documentElement.style.setProperty('--accent', scene.color);
+  document.body.style.setProperty('--accent-rgb', scene.rgb);
+  $('popsBtn').classList.add('active');
+  startGPS();
+  requestAnimationFrame(gameLoop);
+}
+
+$('startOverlay').addEventListener('click', start);
+$('startOverlay').addEventListener('touchend', e => { e.preventDefault(); start(); });
+
+buildScenes(); setupPedals(); drawTacho();
+</script>
+</body>
+</html>
